@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Python to Rust Converter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout idea: a workbench. Cool steel on the Python side, oxidised iron on the Rust side,
+   two equal panes with a coverage gauge above and the conversion report below. */
+:root {
+  --bg: #e7ebee;
+  --surface: #f6f8f9;
+  --ink: #16212b;
+  --muted: #566572;
+  --line: #c5ced6;
+  --py: #2b5f8e;
+  --rust: #a8431a;
+  --rust-ink: #ffffff;
+  --code-py: #f1f4f7;
+  --code-rs: #f9f4ef;
+  --gutter: #8794a0;
+  --ok: #2a6b4a;
+  --warn: #8a5a00;
+  --warn-bg: #fdf1cf;
+  --err: #a02a2a;
+  --err-bg: #fbe4e1;
+  --note-bg: #e3ebf2;
+  --tk-kw: #9c3d16;
+  --tk-str: #2a6b4a;
+  --tk-com: #7b8894;
+  --tk-num: #8a5a00;
+  --tk-type: #2b5f8e;
+  --tk-mac: #86386a;
+  --display: "Big Shoulders Display", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111920; --surface: #19232c; --ink: #e2e8ed; --muted: #93a2ae; --line: #2c3945;
+    --py: #7fb2e0; --rust: #e2733d; --rust-ink: #1b0e06; --code-py: #151f28; --code-rs: #1e1b19;
+    --gutter: #5f6e7b; --ok: #7fc8a0; --warn: #e0b45c; --warn-bg: #3a2f14; --err: #f08a80; --err-bg: #3d1f1d;
+    --note-bg: #1f2c38; --tk-kw: #f0875a; --tk-str: #7fc8a0; --tk-com: #6b7985; --tk-num: #e0b45c;
+    --tk-type: #7fb2e0; --tk-mac: #d58bb8;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111920; --surface: #19232c; --ink: #e2e8ed; --muted: #93a2ae; --line: #2c3945;
+  --py: #7fb2e0; --rust: #e2733d; --rust-ink: #1b0e06; --code-py: #151f28; --code-rs: #1e1b19;
+  --gutter: #5f6e7b; --ok: #7fc8a0; --warn: #e0b45c; --warn-bg: #3a2f14; --err: #f08a80; --err-bg: #3d1f1d;
+  --note-bg: #1f2c38; --tk-kw: #f0875a; --tk-str: #7fc8a0; --tk-com: #6b7985; --tk-num: #e0b45c;
+  --tk-type: #7fb2e0; --tk-mac: #d58bb8;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--body); -webkit-text-size-adjust: 100%; }
+.page { max-width: 1480px; margin: 0 auto; padding: 22px clamp(16px, 2.4vw, 32px) 28px; display: flex; flex-direction: column; gap: 16px; }
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--py); outline-offset: 2px; }
+
+.top { display: flex; align-items: flex-end; gap: 12px 32px; flex-wrap: wrap; }
+h1 { margin: 0; font: 800 clamp(2.1rem, 1.3rem + 2.6vw, 3.3rem)/0.92 var(--display); letter-spacing: 0.01em; text-transform: uppercase; display: flex; align-items: baseline; gap: 0.28em; white-space: nowrap; }
+h1 .arrow { color: var(--rust); font-weight: 700; }
+h1 .rs { color: var(--rust); }
+.lede { margin: 0 0 3px; max-width: 58ch; color: var(--muted); text-wrap: pretty; }
+.lede strong { color: var(--ink); font-weight: 600; }
+
+.bar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+.bar label { font-size: 13px; color: var(--muted); }
+select, .btn { height: 34px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); padding: 0 12px; cursor: pointer; }
+select { padding-right: 8px; max-width: 100%; }
+.btn:hover, select:hover { border-color: var(--muted); }
+.btn.small { height: 28px; padding: 0 10px; font-size: 13px; }
+.status { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.pill { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 10px; border-radius: 15px; background: var(--surface); border: 1px solid var(--line); font-size: 13.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.pill::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.pill[data-state="ok"]::before { background: var(--ok); }
+.pill[data-state="partial"]::before { background: var(--warn); border-radius: 2px; }
+.pill[data-state="error"]::before { background: var(--err); border-radius: 0; transform: rotate(45deg); }
+.gauge { width: 150px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.gauge i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--py), var(--rust)); transition: width 0.25s ease; }
+.timing { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.bench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.pane { min-width: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.pane.py { border-top: 3px solid var(--py); }
+.pane.rs { border-top: 3px solid var(--rust); }
+.pane:focus-within { border-color: var(--muted); }
+.pane.py:focus-within { border-top-color: var(--py); }
+.pane-head { display: flex; align-items: center; gap: 8px 12px; padding: 7px 10px 7px 14px; min-height: 44px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.pane-head h2 { margin: 0; font: 700 1.2rem/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
+.pane.py h2 { color: var(--py); }
+.pane.rs h2 { color: var(--rust); }
+.file { font: 400 12.5px var(--mono); color: var(--muted); }
+.tabs { display: flex; align-items: center; gap: 2px; }
+.tab { height: 28px; padding: 0 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; font: 400 12.5px var(--mono); color: var(--muted); cursor: pointer; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--rust); }
+.tabs.single .tab { border-bottom-color: transparent; color: var(--muted); cursor: default; padding-left: 0; }
+.spacer { flex: 1; }
+.meta { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.link { font-size: 13px; color: var(--py); text-underline-offset: 3px; white-space: nowrap; }
+.pane-body { position: relative; display: flex; height: clamp(360px, 62vh, 760px); font: 400 13px/1.6 var(--mono); font-variant-ligatures: none; tab-size: 4; }
+.py .pane-body { background: var(--code-py); }
+.rs .pane-body { background: var(--code-rs); }
+
+/* Python editor: a transparent textarea over a highlighted copy */
+.gutter { flex: none; overflow: hidden; color: var(--gutter); text-align: right; user-select: none; border-right: 1px solid var(--line); }
+.gutter-in { padding: 12px 0; min-width: 44px; }
+.gutter-in span { display: block; padding: 0 9px 0 10px; }
+.gutter-in span.e { background: var(--err-bg); color: var(--err); font-weight: 500; }
+.gutter-in span.w { background: var(--warn-bg); color: var(--warn); }
+.code-wrap { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.hl, #py-input { position: absolute; inset: 0; margin: 0; padding: 12px 14px; border: 0; font: inherit; letter-spacing: 0; white-space: pre; tab-size: 4; }
+.hl { overflow: hidden; pointer-events: none; color: var(--ink); }
+.hl code, #rs-out, .card code { font-family: var(--mono); }
+.hl code { font: inherit; display: block; }
+.mover { position: relative; will-change: transform; }
+.band { position: absolute; left: -14px; right: -4000px; height: 1.6em; background: var(--warn-bg); opacity: 0; transition: opacity 0.6s ease; }
+.band.on { opacity: 1; transition: none; }
+#py-input { width: 100%; height: 100%; resize: none; overflow: auto; background: transparent; color: transparent; caret-color: var(--ink); outline: none; }
+#py-input::selection { background: color-mix(in srgb, var(--py) 28%, transparent); color: transparent; }
+#py-input::placeholder { color: var(--muted); }
+
+/* Rust output */
+.out-scroll { flex: 1; min-width: 0; overflow: auto; display: flex; align-items: flex-start; }
+.out-scroll .gutter { position: sticky; left: 0; background: var(--code-rs); align-self: stretch; min-height: 100%; }
+#rs-out { margin: 0; padding: 12px 0; flex: 1; min-width: max-content; font: inherit; white-space: pre; }
+#rs-out .l { display: block; padding: 0 14px; min-height: 1.6em; }
+#rs-out .l.todo { background: var(--warn-bg); box-shadow: inset 3px 0 0 var(--warn); }
+.rs.stale .out-scroll { opacity: 0.45; }
+.notice { display: none; padding: 8px 14px; font-size: 13.5px; background: var(--err-bg); color: var(--err); border-bottom: 1px solid var(--line); }
+.notice.on { display: block; }
+.empty { position: absolute; inset: 0; display: none; place-items: center; padding: 24px; text-align: center; color: var(--muted); font: 400 14.5px/1.5 var(--body); }
+.empty.on { display: grid; }
+
+.tk-kw { color: var(--tk-kw); font-weight: 500; }
+.tk-str { color: var(--tk-str); }
+.tk-com { color: var(--tk-com); }
+.tk-num { color: var(--tk-num); }
+.tk-type { color: var(--tk-type); }
+.tk-mac, .tk-attr, .tk-life { color: var(--tk-mac); }
+.hl .tk-kw { font-weight: 400; }
+
+/* Report */
+.lower { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px 18px 16px; min-width: 0; }
+.card h2 { margin: 0 0 2px; font: 700 1.25rem/1.1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
+.card > p { margin: 4px 0 0; color: var(--muted); max-width: 68ch; }
+.group { margin-top: 14px; }
+.group h3 { margin: 0 0 6px; font: 600 13px/1.3 var(--body); letter-spacing: 0.02em; display: flex; align-items: center; gap: 8px; }
+.group h3 .n { font-variant-numeric: tabular-nums; font-weight: 500; color: var(--muted); }
+.chip { display: inline-block; width: 10px; height: 10px; }
+.g-error .chip { background: var(--err); transform: rotate(45deg) scale(0.85); }
+.g-warn .chip { background: var(--warn); border-radius: 2px; }
+.g-note .chip { background: var(--py); border-radius: 50%; }
+.items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.items li { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 4px; font-size: 14px; overflow-wrap: anywhere; }
+.g-error li { background: var(--err-bg); }
+.g-warn li { background: var(--warn-bg); }
+.g-note li { background: var(--note-bg); }
+.ln { flex: none; min-width: 62px; border: 0; background: none; padding: 0; text-align: left; font: 500 12.5px var(--mono); color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ln[disabled] { visibility: hidden; }
+.allgood { margin-top: 12px; padding: 10px 12px; border-radius: 4px; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ink); font-size: 14px; }
+.cover dl { margin: 10px 0 0; display: grid; gap: 10px; }
+.cover dt { font: 600 13px/1.3 var(--body); }
+.cover dd { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.cover code, .card code { font: 400 0.92em var(--mono); }
+footer { color: var(--muted); font-size: 13px; display: flex; gap: 6px 18px; flex-wrap: wrap; justify-content: space-between; }
+footer a { color: inherit; text-underline-offset: 3px; }
+
+@media (max-width: 900px) {
+  .bench, .lower { grid-template-columns: minmax(0, 1fr); }
+  .pane-body { height: clamp(300px, 52vh, 560px); }
+  .status { margin-left: 0; justify-content: flex-start; }
+  .gauge { width: 110px; }
+}
+@media (prefers-reduced-motion: reduce) { .gauge i, .band { transition: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <h1 aria-label="Python to Rust Converter"><span>Python</span><span class="arrow" aria-hidden="true">&rarr;</span><span class="rs">Rust</span></h1>
+    <p class="lede">A rule-based converter for Python scripts, classes and NumPy code. <strong>It runs entirely in this page</strong>: no AI model, no server, and your code never leaves the browser. The Rust updates as you type.</p>
+  </header>
+
+  <section class="bar" aria-label="Controls">
+    <label for="example">Example</label>
+    <select id="example"></select>
+    <button class="btn" id="clear" type="button">Clear</button>
+    <div class="status" role="status" aria-live="polite">
+      <span class="pill" id="pill" data-state="ok">Ready</span>
+      <span class="gauge" aria-hidden="true"><i id="gauge"></i></span>
+      <span class="timing" id="timing"></span>
+    </div>
+  </section>
+
+  <main class="bench">
+    <section class="pane py" aria-label="Python input">
+      <div class="pane-head">
+        <h2>Python</h2><span class="file">input.py</span><span class="spacer"></span><span class="meta" id="py-meta"></span>
+      </div>
+      <div class="pane-body">
+        <div class="gutter" aria-hidden="true"><div class="gutter-in" id="py-gutter"></div></div>
+        <div class="code-wrap">
+          <pre class="hl" aria-hidden="true"><div class="mover" id="py-mover"><div class="band" id="py-band"></div><code id="py-hl"></code></div></pre>
+          <textarea id="py-input" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Python source code" placeholder="Paste or type Python here"></textarea>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane rs" id="rs-pane" aria-label="Rust output">
+      <div class="pane-head">
+        <h2>Rust</h2>
+        <div class="tabs single" id="tabs" role="tablist" aria-label="Generated files">
+          <button class="tab" id="tab-rs" type="button" role="tab" aria-selected="true" aria-controls="rs-scroll">src/main.rs</button>
+          <button class="tab" id="tab-cargo" type="button" role="tab" aria-selected="false" aria-controls="rs-scroll" hidden>Cargo.toml</button>
+        </div>
+        <span class="spacer"></span>
+        <a class="link" id="playground" href="https://play.rust-lang.org/" target="_blank" rel="noopener">Compile in Rust Playground &#8599;</a>
+        <button class="btn small" id="copy" type="button">Copy</button>
+      </div>
+      <div class="notice" id="notice" role="alert"></div>
+      <div class="pane-body">
+        <div class="out-scroll" id="rs-scroll" role="tabpanel" tabindex="0" aria-label="Generated Rust code">
+          <div class="gutter" aria-hidden="true"><div class="gutter-in" id="rs-gutter"></div></div>
+          <pre id="rs-out"></pre>
+        </div>
+        <div class="empty" id="rs-empty">The Rust version appears here as soon as there is Python on the left.</div>
+      </div>
+    </section>
+  </main>
+
+  <div class="lower">
+    <section class="card" aria-labelledby="report-h">
+      <h2 id="report-h">Conversion report</h2>
+      <p id="report-lede"></p>
+      <div id="report"></div>
+    </section>
+
+    <section class="card cover" aria-labelledby="cover-h">
+      <h2 id="cover-h">What it handles</h2>
+      <dl>
+        <div><dt>Python</dt><dd>Functions, with or without type hints (types are inferred from how values are used; a function called with different kinds of values is written once per kind); module-level data read inside functions; numbers, text, lists, dicts, sets, tuples and comprehensions; f-strings and <code>print</code>; classes and dataclasses; inheritance with <code>super()</code> and lists that mix subclasses; <code>Enum</code>; generators that end; nested functions, lambdas and functions passed as arguments; text files with <code>open</code> and <code>with</code>; <code>raise</code> and <code>try/except</code> as <code>Result</code> with an error <code>enum</code>; <code>match</code> on values; <code>*args</code>; <code>math</code>, <code>random</code>, <code>statistics</code>, <code>Counter</code>, <code>defaultdict</code>, <code>deque</code>, <code>sorted</code>, <code>zip</code>, <code>enumerate</code>.</dd></div>
+        <div><dt>NumPy</dt><dd>Arrays with one or two dimensions become <code>ndarray</code> arrays, and a function used for single numbers, vectors and matrices gets one version of each: <code>np.array</code>, <code>zeros</code>, <code>linspace</code>, arithmetic with broadcasting, <code>@</code> and <code>dot</code>, slices and boolean masks, <code>sum</code>, <code>mean</code> and <code>std</code> along an axis, <code>argmax</code>, <code>argsort</code>, <code>where</code>, <code>clip</code>, <code>hstack</code>, <code>triu</code>, <code>linalg.solve</code>, <code>inv</code>, <code>det</code>, <code>random</code>. The <code>Cargo.toml</code> tab holds the file that Cargo needs.</dd></div>
+        <div><dt>Not converted</dt><dd>pandas, scikit-learn, PyTorch and other libraries: the report names a Rust crate to look at. Plotting calls stay in the code as comments. Also <code>async</code>, decorators, generators that never end, <code>global</code>, class-level counters, <code>**kwargs</code>, and lists or dicts that mix values of different types.</dd></div>
+        <div><dt>Always compile the result</dt><dd>This page cannot run <code>rustc</code>. Each construct named above was checked by compiling the generated Rust and comparing what it prints with Python, but other code can still be rejected by the compiler. Its error messages are the next step. Random numbers follow a different sequence than Python's.</dd></div>
+      </dl>
+    </section>
+  </div>
+
+  <footer>
+    <span>&copy; 2026 <a href="https://www.linkedin.com/in/kawther-aboalam-b7102a1a/" target="_blank" rel="noopener">Dr.-Ing. Kawther Aboalam</a></span>
+    <span>Single-file app. Works offline once loaded.</span>
+  </footer>
+</div>
+
+<script>
+/*__PY2RS_JS__*/
+</script>
+<script>
+(function () {
+  "use strict";
+  const EXAMPLES = /*__EXAMPLES_JSON__*/;
+  const $ = id => document.getElementById(id);
+  const input = $("py-input"), pyHl = $("py-hl"), pyMover = $("py-mover"), pyGutter = $("py-gutter"), band = $("py-band");
+  const rsOut = $("rs-out"), rsGutter = $("rs-gutter"), rsPane = $("rs-pane"), rsEmpty = $("rs-empty"), notice = $("notice");
+  const pill = $("pill"), gauge = $("gauge"), timing = $("timing"), report = $("report"), reportLede = $("report-lede");
+  const exampleSel = $("example"), playground = $("playground"), copyBtn = $("copy");
+  const tabs = $("tabs"), tabRs = $("tab-rs"), tabCargo = $("tab-cargo");
+  const STORE = "py2rs.source.v1";
+  let lastRust = "", lastCargo = "", view = "rs", marks = new Map();
+
+  // ── syntax colouring (display only) ──
+  const rx = (...parts) => new RegExp(parts.map(p => p.source).join("|"), "g");
+  const PY = rx(
+    /(?<com>#[^\n]*)/,
+    /(?<str>[rbfuRBFU]{0,2}(?:"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'))/,
+    /(?<attr>@[A-Za-z_][\w.]*)/,
+    /(?<num>\b(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?\d+)?)\b)/,
+    /(?<kw>\b(?:and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\b)/,
+    /(?<type>\b(?:int|float|str|bool|bytes|list|dict|set|tuple|None|True|False|self|cls)\b|\b[A-Z][A-Za-z0-9_]*\b)/
+  );
+  const RS = rx(
+    /(?<com>\/\/[^\n]*)/,
+    /(?<str>b?"(?:\\[\s\S]|[^"\\])*"|b?'(?:\\(?:u\{[0-9a-fA-F]{1,6}\}|x[0-9a-fA-F]{2}|.)|[^'\\\n])')/,
+    /(?<attr>#!?\[[^\]\n]*\])/,
+    /(?<life>'[a-zA-Z_]\w*)/,
+    /(?<num>\b(?:0x[0-9a-fA-F_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)(?:_?(?:[iu](?:8|16|32|64|128|size)|f32|f64))?\b)/,
+    /(?<mac>\b[a-z_]\w*!(?!=))/,
+    /(?<kw>\b(?:as|break|const|continue|crate|else|enum|fn|for|if|impl|in|let|loop|match|mod|move|mut|pub|ref|return|self|Self|static|struct|trait|type|use|where|while|true|false)\b)/,
+    /(?<type>\b(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize|f32|f64|bool|char|str)\b|\b[A-Z][A-Za-z0-9_]*\b)/
+  );
+  const TOML = rx(
+    /(?<com>#[^\n]*)/,
+    /(?<str>"(?:\\.|[^"\\])*")/,
+    /(?<type>^\[[^\]\n]*\])/,
+    /(?<kw>^[A-Za-z0-9_-]+(?=\s*=))/
+  );
+  function highlight(code, re) {
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    for (const m of code.matchAll(re)) {
+      if (m.index > last) frag.append(code.slice(last, m.index));
+      let cls = "";
+      for (const k in m.groups) if (m.groups[k] !== undefined) { cls = k; break; }
+      const span = document.createElement("span");
+      span.className = "tk-" + cls;
+      span.textContent = m[0];
+      frag.append(span);
+      last = m.index + m[0].length;
+    }
+    if (last < code.length) frag.append(code.slice(last));
+    return frag;
+  }
+
+  // ── Python pane ──
+  function lineHeight() { return parseFloat(getComputedStyle(input).lineHeight) || 20.8; }
+  function syncScroll() {
+    pyMover.style.transform = `translate(${-input.scrollLeft}px, ${-input.scrollTop}px)`;
+    pyGutter.style.transform = `translateY(${-input.scrollTop}px)`;
+  }
+  function drawGutter(el, count, marked) {
+    const frag = document.createDocumentFragment();
+    for (let i = 1; i <= count; i++) {
+      const s = document.createElement("span");
+      s.textContent = i;
+      const m = marked && marked.get(i);
+      if (m) { s.className = m.level === "error" ? "e" : "w"; s.title = m.msg; }
+      frag.append(s);
+    }
+    el.replaceChildren(frag);
+  }
+  function drawInput() {
+    const v = input.value;
+    pyHl.replaceChildren(highlight(v, PY), document.createTextNode("\n"));
+    const lines = v.split("\n").length;
+    drawGutter(pyGutter, lines, marks);
+    $("py-meta").textContent = `${lines} line${lines === 1 ? "" : "s"}`;
+    syncScroll();
+  }
+  function gotoLine(n) {
+    const lines = input.value.split("\n");
+    if (n < 1 || n > lines.length) return;
+    let pos = 0;
+    for (let i = 0; i < n - 1; i++) pos += lines[i].length + 1;
+    const lh = lineHeight();
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(pos, pos);
+    input.scrollTop = Math.max(0, (n - 4) * lh);
+    input.scrollLeft = 0;
+    syncScroll();
+    band.style.top = (n - 1) * lh + "px";
+    band.classList.add("on");
+    requestAnimationFrame(() => requestAnimationFrame(() => band.classList.remove("on")));
+    input.closest(".pane").scrollIntoView({ block: "nearest" });
+  }
+
+  // ── Rust pane and report ──
+  // Lines of the Rust that stand for code that was not converted.
+  function todoFlags(rust) {
+    let inTodo = false;
+    return rust.replace(/\n$/, "").split("\n").map(text => {
+      const t = text.trim();
+      if (t.startsWith("// TODO: not converted")) inTodo = true;
+      else if (inTodo && !t.startsWith("//")) inTodo = false;
+      return inTodo || t.includes("todo!(");
+    });
+  }
+  // Shows the selected file of the result: src/main.rs, or Cargo.toml when the code needs a crate.
+  function drawOut() {
+    if (view === "cargo" && !lastCargo) view = "rs";
+    const cargo = view === "cargo", text = cargo ? lastCargo : lastRust;
+    tabCargo.hidden = !lastCargo;
+    tabs.classList.toggle("single", !lastCargo);
+    tabRs.setAttribute("aria-selected", String(!cargo));
+    tabCargo.setAttribute("aria-selected", String(cargo));
+    tabRs.tabIndex = cargo ? -1 : 0;
+    tabCargo.tabIndex = cargo ? 0 : -1;
+    const lines = text.replace(/\n$/, "").split("\n"), flags = cargo ? [] : todoFlags(text);
+    const frag = document.createDocumentFragment();
+    lines.forEach((line, i) => {
+      const row = document.createElement("span");
+      row.className = flags[i] ? "l todo" : "l";
+      row.append(highlight(line, cargo ? TOML : RS));
+      frag.append(row);
+    });
+    rsOut.replaceChildren(frag);
+    drawGutter(rsGutter, lines.length, null);
+    copyBtn.title = cargo ? "Copy Cargo.toml" : "Copy src/main.rs";
+    $("rs-scroll").setAttribute("aria-label", cargo ? "Cargo.toml for the generated code" : "Generated Rust code");
+  }
+  function show(which) {
+    if (which === view || (which === "cargo" && !lastCargo)) return;
+    view = which;
+    drawOut();
+    $("rs-scroll").scrollTop = 0; $("rs-scroll").scrollLeft = 0;
+  }
+  function item(d) {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.type = "button"; b.className = "ln";
+    if (d.line) { b.textContent = "line " + d.line; b.dataset.line = d.line; b.title = "Show this line in the Python"; } else { b.textContent = "line"; b.disabled = true; }
+    const span = document.createElement("span");
+    span.textContent = d.msg;
+    li.append(b, span);
+    return li;
+  }
+  function group(cls, title, list) {
+    if (!list.length) return null;
+    const box = document.createElement("div");
+    box.className = "group " + cls;
+    const h = document.createElement("h3"), chip = document.createElement("span"), n = document.createElement("span");
+    chip.className = "chip"; n.className = "n"; n.textContent = list.length;
+    h.append(chip, title + " ", n);
+    const ul = document.createElement("ul");
+    ul.className = "items";
+    const anyLine = list.some(d => d.line);
+    list.forEach(d => { const li = item(d); if (!anyLine) li.firstChild.remove(); ul.append(li); });
+    box.append(h, ul);
+    return box;
+  }
+  function setStatus(state, text, pct, ms) {
+    pill.dataset.state = state;
+    pill.textContent = text;
+    gauge.style.width = Math.round(pct) + "%";
+    timing.textContent = ms === null ? "" : ms < 1 ? "under 1 ms" : Math.round(ms) + " ms";
+  }
+  function run() {
+    const src = input.value;
+    if (!src.trim()) {
+      marks = new Map(); drawInput();
+      rsOut.replaceChildren(); rsGutter.replaceChildren(); lastRust = ""; lastCargo = ""; view = "rs";
+      tabCargo.hidden = true; tabs.classList.add("single"); tabRs.setAttribute("aria-selected", "true");
+      rsEmpty.classList.add("on"); rsPane.classList.remove("stale"); notice.classList.remove("on");
+      setStatus("ok", "Waiting for Python", 0, null);
+      reportLede.textContent = "Nothing to report yet."; report.replaceChildren();
+      playground.href = "https://play.rust-lang.org/";
+      return;
+    }
+    rsEmpty.classList.remove("on");
+    const t0 = performance.now();
+    let r;
+    try { r = Py2Rs.convert(src); } catch (e) { r = { ok: false, error: "The converter failed on this input: " + e.message, line: 0 }; }
+    const ms = performance.now() - t0;
+    marks = new Map();
+    if (!r.ok) {
+      if (r.line) marks.set(r.line, { level: "error", msg: r.error });
+      drawInput();
+      rsPane.classList.toggle("stale", !!lastRust);
+      notice.textContent = lastRust ? "The Python has a syntax error. The Rust below is from the last version that parsed." : "The Python has a syntax error, so there is nothing to convert yet.";
+      notice.classList.add("on");
+      setStatus("error", r.line ? `Syntax error on line ${r.line}` : "Could not convert", 0, ms);
+      reportLede.textContent = "The converter needs code that Python itself accepts. If Python runs this line, it uses syntax the converter does not know.";
+      report.replaceChildren(group("g-error", "Syntax error", [{ line: r.line, msg: r.error }]));
+      return;
+    }
+    notice.classList.remove("on");
+    rsPane.classList.remove("stale");
+    lastRust = r.rust;
+    lastCargo = r.cargo || "";
+    for (const d of r.diags) {
+      if (!d.line || d.level === "note" || d.level === "info") continue;
+      const cur = marks.get(d.line);
+      if (!cur || (cur.level !== "error" && d.level === "error")) marks.set(d.line, d);
+    }
+    drawInput();
+    drawOut();
+    const todoLines = todoFlags(r.rust).filter(Boolean).length;
+    const total = r.stats.total, done = Math.max(0, total - r.stats.failed);
+    const errors = r.diags.filter(d => d.level === "error"), warns = r.diags.filter(d => d.level === "warn"), notes = r.diags.filter(d => d.level === "note" || d.level === "info");
+    const clean = !errors.length && !todoLines;
+    setStatus(clean ? "ok" : "partial", clean ? `All ${total} statement${total === 1 ? "" : "s"} converted` : `${done} of ${total} statements converted`, total ? (done / total) * 100 : 100, ms);
+    reportLede.textContent = clean
+      ? (warns.length ? "Everything was converted. The points below are places where the Rust may behave differently from the Python." : "Everything was converted.")
+      : "Highlighted lines in the Rust are placeholders for code that was not converted. Each one is listed here with its line in the Python.";
+    const parts = [group("g-error", "Not converted", errors), group("g-warn", "Check these", warns), group("g-note", "Good to know", notes)].filter(Boolean);
+    if (clean && !warns.length) { const ok = document.createElement("div"); ok.className = "allgood"; ok.textContent = "No placeholders and no warnings. Compile it to be sure: this page cannot run rustc."; parts.unshift(ok); }
+    report.replaceChildren(...parts);
+    const enc = encodeURIComponent(r.rust);
+    playground.href = enc.length < 14000 ? "https://play.rust-lang.org/?version=stable&mode=debug&edition=2021&code=" + enc : "https://play.rust-lang.org/";
+    playground.title = enc.length >= 14000 ? "The code is too long for a link; copy it and paste it into the Playground"
+      : r.cargo ? "Opens the Rust Playground with this code. The Playground offers popular crates in their latest version; this code was checked with ndarray 0.17"
+      : "Opens the Rust Playground with this code";
+  }
+
+  // ── events ──
+  let timer = 0;
+  function changed() {
+    drawInput();
+    clearTimeout(timer);
+    timer = setTimeout(run, 140);
+    try { localStorage.setItem(STORE, input.value); } catch (e) { /* storage is optional */ }
+  }
+  input.addEventListener("input", () => { exampleSel.value = ""; changed(); });
+  input.addEventListener("scroll", syncScroll, { passive: true });
+  let escaped = false;
+  input.addEventListener("keydown", e => {
+    if (e.key === "Escape") { escaped = true; return; }
+    if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !escaped) {
+      e.preventDefault();
+      input.setRangeText("    ", input.selectionStart, input.selectionEnd, "end");
+      exampleSel.value = "";
+      changed();
+    }
+    escaped = false;
+  });
+  report.addEventListener("click", e => { const b = e.target.closest(".ln"); if (b && b.dataset.line) gotoLine(Number(b.dataset.line)); });
+  $("clear").addEventListener("click", () => { input.value = ""; exampleSel.value = ""; changed(); input.focus(); });
+  tabRs.addEventListener("click", () => show("rs"));
+  tabCargo.addEventListener("click", () => show("cargo"));
+  tabs.addEventListener("keydown", e => {
+    if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || !lastCargo) return;
+    e.preventDefault();
+    show(view === "rs" ? "cargo" : "rs");
+    (view === "rs" ? tabRs : tabCargo).focus();
+  });
+  copyBtn.addEventListener("click", async () => {
+    const text = view === "cargo" ? lastCargo : lastRust;
+    if (!text) return;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; }
+    catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.append(ta); ta.select();
+      try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+      ta.remove();
+    }
+    copyBtn.textContent = ok ? "Copied" : "Select and copy by hand";
+    setTimeout(() => { copyBtn.textContent = "Copy"; }, 1600);
+  });
+  const custom = document.createElement("option");
+  custom.value = ""; custom.textContent = "Your code"; custom.hidden = true;
+  exampleSel.append(custom);
+  EXAMPLES.forEach((ex, i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = ex.label; exampleSel.append(o); });
+  exampleSel.addEventListener("change", () => {
+    const ex = EXAMPLES[Number(exampleSel.value)];
+    if (!ex) return;
+    input.value = ex.code;
+    view = "rs";
+    input.scrollTop = 0; input.scrollLeft = 0;
+    $("rs-scroll").scrollTop = 0;
+    drawInput(); run();
+    try { localStorage.removeItem(STORE); } catch (e) { /* storage is optional */ }
+  });
+
+  // ── start: last draft if there is one, otherwise the first example ──
+  function start(data) {
+    let src = data && typeof data.src === "string" ? data.src : null;
+    if (src === null) { try { src = localStorage.getItem(STORE); } catch (e) { src = null; } }
+    if (src && src.trim()) { input.value = src; exampleSel.value = ""; }
+    else { input.value = EXAMPLES[0].code; exampleSel.value = "0"; }
+    drawInput(); run();
+  }
+  const hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(() => ({ src: input.value }));
+  if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+out/
+nptests/target/
+nptests/src/bin/
+__pycache__/
+shots/
+out.png
