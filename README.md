@@ -81,4 +81,4 @@ The tests need a Unix shell, Node, Python 3 with NumPy, and Rust with Cargo. `ch
 | `tests/`, `nptests/py/` | Test programs without and with NumPy. |
 | `nptests/Cargo.toml` | The Cargo project that compiles the NumPy tests. |
 
-© 2026 [Dr.-Ing. Kawther Aboalam](https://www.linkedin.com/in/kawther-aboalam-b7102a1a/)
+© 2026 [Dr.-Ing. Kawther Aboalam](https://www.linkedin.com/in/kawther-aboalam-b7102a1a/)  and AI Agents
